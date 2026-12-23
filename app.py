@@ -2,13 +2,17 @@
 import streamlit as st
 import requests
 import html
+import io
+from gtts import gTTS
 
+# Page settings
 st.set_page_config(
     page_title="AI Language Translator",
     page_icon="🌍",
     layout="centered"
 )
 
+# Supported languages
 languages = {
     "English": "en",
     "Telugu": "te",
@@ -24,8 +28,16 @@ languages = {
     "Arabic": "ar"
 }
 
+# Session state
 if "result" not in st.session_state:
     st.session_state.result = ""
+
+if "audio" not in st.session_state:
+    st.session_state.audio = None
+
+if "result_language" not in st.session_state:
+    st.session_state.result_language = None
+
 
 # Custom CSS
 st.markdown("""
@@ -82,6 +94,7 @@ st.markdown("""
 
 # Translation function
 def translate_text(text, source, target):
+
     url = "https://api.mymemory.translated.net/get"
 
     params = {
@@ -96,6 +109,7 @@ def translate_text(text, source, target):
     )
 
     response.raise_for_status()
+
     data = response.json()
 
     if data.get("responseStatus") != 200:
@@ -104,6 +118,24 @@ def translate_text(text, source, target):
     return html.unescape(
         data["responseData"]["translatedText"]
     )
+
+
+# Text-to-Speech function
+def generate_voice(text, language):
+
+    audio_buffer = io.BytesIO()
+
+    speech = gTTS(
+        text=text,
+        lang=language,
+        slow=False
+    )
+
+    speech.write_to_fp(audio_buffer)
+
+    audio_buffer.seek(0)
+
+    return audio_buffer.getvalue()
 
 
 # Header
@@ -119,7 +151,8 @@ st.markdown(
 
 st.divider()
 
-# Input
+
+# Input section
 st.markdown(
     '<div class="section-title">📝 Enter Your Text</div>',
     unsafe_allow_html=True
@@ -131,6 +164,7 @@ input_text = st.text_area(
     placeholder="Type your text here..."
 )
 
+
 # Language selection
 st.markdown(
     '<div class="section-title">🌐 Choose Languages</div>',
@@ -140,29 +174,36 @@ st.markdown(
 col1, col2 = st.columns(2)
 
 with col1:
+
     source = st.selectbox(
         "Translate From",
         list(languages.keys())
     )
 
 with col2:
+
     target = st.selectbox(
         "Translate To",
         list(languages.keys()),
         index=1
     )
 
-# Translate
+
+# Translate button
 if st.button("✨ Translate Now", type="primary"):
 
     if not input_text.strip():
+
         st.warning("Please enter some text.")
 
     elif source == target:
+
         st.warning("Please select different languages.")
 
     else:
+
         try:
+
             with st.spinner("Translating your text..."):
 
                 result = translate_text(
@@ -172,11 +213,15 @@ if st.button("✨ Translate Now", type="primary"):
                 )
 
                 st.session_state.result = result
+                st.session_state.result_language = languages[target]
+                st.session_state.audio = None
 
         except Exception as error:
+
             st.error(f"Translation failed: {error}")
 
-# Output
+
+# Output section
 st.divider()
 
 st.markdown(
@@ -184,33 +229,30 @@ st.markdown(
     unsafe_allow_html=True
 )
 
+# Voice button
+st.markdown("### 🔊 Voice Output")
+
 if st.session_state.result:
 
-    st.text_area(
-        "Translated text",
-        value=st.session_state.result,
-        height=130,
-        disabled=True
-    )
+    if st.button("🔊 Listen to Translation", key="voice_button"):
 
-    st.caption("Use the copy icon in the code block to copy your result.")
+        try:
+            with st.spinner("Generating voice..."):
+                audio_data = generate_voice(
+                    st.session_state.result,
+                    st.session_state.result_language
+                )
 
-    st.code(
-        st.session_state.result,
-        language=None
-    )
+                st.session_state.audio = audio_data
+
+        except Exception as error:
+            st.error(f"Voice generation failed: {error}")
+
+    if st.session_state.audio:
+        st.audio(
+            st.session_state.audio,
+            format="audio/mp3"
+        )
 
 else:
-    st.info("Your translated text will appear here.")
-
-# Clear
-if st.button("🗑️ Clear Translation"):
-    st.session_state.result = ""
-    st.rerun()
-
-st.divider()
-
-st.markdown(
-    '<div class="footer">Made with ❤️ | CodeAlpha AI Internship Project</div>',
-    unsafe_allow_html=True
-)
+    st.info("Translate your text first to enable voice output.")
