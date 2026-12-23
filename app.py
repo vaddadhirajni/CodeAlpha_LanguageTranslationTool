@@ -4,6 +4,7 @@ import requests
 import html
 import io
 from gtts import gTTS
+from streamlit_mic_recorder import speech_to_text
 
 # Page settings
 st.set_page_config(
@@ -28,6 +29,22 @@ languages = {
     "Arabic": "ar"
 }
 
+# Speech recognition language codes
+speech_languages = {
+    "English": "en-IN",
+    "Telugu": "te-IN",
+    "Hindi": "hi-IN",
+    "Tamil": "ta-IN",
+    "Kannada": "kn-IN",
+    "Malayalam": "ml-IN",
+    "French": "fr-FR",
+    "Spanish": "es-ES",
+    "German": "de-DE",
+    "Japanese": "ja-JP",
+    "Chinese": "zh-CN",
+    "Arabic": "ar-SA"
+}
+
 # Session state
 if "result" not in st.session_state:
     st.session_state.result = ""
@@ -37,6 +54,9 @@ if "audio" not in st.session_state:
 
 if "result_language" not in st.session_state:
     st.session_state.result_language = None
+
+if "input_text" not in st.session_state:
+    st.session_state.input_text = ""
 
 
 # Custom CSS
@@ -152,19 +172,6 @@ st.markdown(
 st.divider()
 
 
-# Input section
-st.markdown(
-    '<div class="section-title">📝 Enter Your Text</div>',
-    unsafe_allow_html=True
-)
-
-input_text = st.text_area(
-    "Write your sentence here",
-    height=150,
-    placeholder="Type your text here..."
-)
-
-
 # Language selection
 st.markdown(
     '<div class="section-title">🌐 Choose Languages</div>',
@@ -174,14 +181,12 @@ st.markdown(
 col1, col2 = st.columns(2)
 
 with col1:
-
     source = st.selectbox(
         "Translate From",
         list(languages.keys())
     )
 
 with col2:
-
     target = st.selectbox(
         "Translate To",
         list(languages.keys()),
@@ -189,12 +194,51 @@ with col2:
     )
 
 
+# Voice input
+st.divider()
+
+st.markdown(
+    '<div class="section-title">🎤 Voice Input</div>',
+    unsafe_allow_html=True
+)
+
+st.write("Click the microphone button and speak in your selected source language.")
+
+recognized_text = speech_to_text(
+    language=speech_languages[source],
+    start_prompt="🎤 Start Speaking",
+    stop_prompt="⏹️ Stop Recording",
+    just_once=True,
+    use_container_width=True,
+    key="voice_input"
+)
+
+# Put recognized speech into the text box
+if recognized_text:
+    st.session_state.input_text = recognized_text
+    st.success("Voice converted into text successfully!")
+
+
+# Text input
+st.markdown(
+    '<div class="section-title">📝 Enter Your Text</div>',
+    unsafe_allow_html=True
+)
+
+input_text = st.text_area(
+    "Write your sentence here",
+    height=150,
+    placeholder="Type here or use the microphone above...",
+    key="input_text"
+)
+
+
 # Translate button
 if st.button("✨ Translate Now", type="primary"):
 
     if not input_text.strip():
 
-        st.warning("Please enter some text.")
+        st.warning("Please enter or speak some text.")
 
     elif source == target:
 
@@ -229,15 +273,23 @@ st.markdown(
     unsafe_allow_html=True
 )
 
-# Voice button
-st.markdown("### 🔊 Voice Output")
-
 if st.session_state.result:
+
+    st.text_area(
+        "Translated Text",
+        value=st.session_state.result,
+        height=130,
+        disabled=True
+    )
+
+    st.markdown("### 🔊 Voice Output")
 
     if st.button("🔊 Listen to Translation", key="voice_button"):
 
         try:
+
             with st.spinner("Generating voice..."):
+
                 audio_data = generate_voice(
                     st.session_state.result,
                     st.session_state.result_language
@@ -246,13 +298,27 @@ if st.session_state.result:
                 st.session_state.audio = audio_data
 
         except Exception as error:
+
+            st.session_state.audio = None
             st.error(f"Voice generation failed: {error}")
 
-    if st.session_state.audio:
+    if st.session_state.audio is not None:
+
+        st.success("Voice generated successfully! Click play below.")
+
         st.audio(
             st.session_state.audio,
             format="audio/mp3"
         )
 
 else:
-    st.info("Translate your text first to enable voice output.")
+
+    st.info("Your translated text will appear here.")
+
+
+# Footer
+st.markdown("""
+<div class="footer">
+    Made with ❤️ using Python and Streamlit
+</div>
+""", unsafe_allow_html=True)
